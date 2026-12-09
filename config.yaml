@@ -1,0 +1,92 @@
+# ============================================================
+#  DevOps RAG Chatbot - config
+# ============================================================
+
+# ---------- LLM (โหลดด้วย vllm.LLM(...) ใน process ของ app) ----------
+llm:
+  model_path: "/home/ai-model/LLM/model/gemma-4-E4B-it-qat-mobile-ct"
+  temperature: 0.1
+  max_tokens: 1024
+  # argument ของ vllm.LLM
+  dtype: "auto"
+  quantization: null            # เช่น "awq", "gptq" / null = อ่านจาก config ของโมเดล
+  gpu_memory_utilization: 0.35  # สัดส่วนของ GPU memory ทั้งหมด (ต้องไม่เกินที่ว่างอยู่)
+  max_model_len: 8192
+  tensor_parallel_size: 1
+  trust_remote_code: true
+  enforce_eager: true           # ลดการกิน VRAM ล่วงหน้า (ไม่ทำ CUDA graph, start เร็วขึ้น แต่ gen ช้าลงเล็กน้อย)
+  multiprocessing: false        # false = engine อยู่ใน process เดียวกับ app
+  extra: {}                     # argument อื่นของ vllm.LLM เช่น {limit_mm_per_prompt: {image: 0, audio: 0}}
+
+# ---------- Embedding (โหลดจาก path ในเครื่อง) ----------
+embedding:
+  # แนะนำ BAAI/bge-m3 (รองรับภาษาไทยดี) - ดาวน์โหลดมาเก็บไว้ในเครื่องแล้วใส่ path
+  model_path: "/home/ai-model/LLM/model/bge-m3"
+  device: "cuda"            # cpu | cuda
+  batch_size: 16
+  # สำหรับโมเดลตระกูล e5 ให้ใส่ "query: " / "passage: "
+  query_prefix: ""
+  doc_prefix: ""
+
+# ---------- Storage ----------
+storage:
+  docs_dir: "data/docs"     # เก็บไฟล์ .md (มีคู่มือ app_usage_guide.md ให้เป็นค่าเริ่มต้น)
+  index_dir: "data/index"   # เก็บ vector index
+
+# ---------- Chunking ----------
+chunking:
+  max_chars: 1200
+  overlap: 150
+
+# ---------- Retrieval ----------
+retrieval:
+  top_k: 5
+  # วิธีเลือกไฟล์ (งาน) ที่คำถามหมายถึง
+  # - llm : ให้ LLM อ่านรายชื่อไฟล์ + ชื่อเรื่อง + หัวข้อ แล้วเลือกเอง (ถ้าเรียก LLM ไม่ได้ จะใช้ embedding แทน)
+  # - embedding : ใช้คะแนน similarity (+ ให้ LLM ช่วยเฉพาะตอนกำกวม ถ้า qc.use_llm_router: true)
+  file_routing: "llm"
+  llm_router_max_files: 30   # ถ้ามีไฟล์มากกว่านี้ ส่งให้ LLM เฉพาะอันดับต้น ๆ ตาม embedding
+  llm_router_headings: 15    # จำนวนหัวข้อของแต่ละไฟล์ที่ส่งให้ LLM ดู
+  # (โหมด embedding) น้ำหนักคะแนนเลือกไฟล์: profile (ชื่อไฟล์+หัวข้อ) vs chunk ที่ดีที่สุดในไฟล์
+  file_profile_weight: 0.5
+
+# ---------- Quality control ----------
+# ปรับ threshold ได้ โดยดูค่าใน "รายละเอียด (debug)" บนหน้าถามตอบ
+qc:
+  min_question_chars: 4
+  file_min_score: 0.45        # คะแนนไฟล์อันดับ 1 ต่ำกว่านี้ = ไม่พบงานที่เกี่ยวข้อง
+  file_ambiguity_margin: 0.02 # อันดับ 1 กับ 2 ห่างกันน้อยกว่านี้ = กำกวม
+  chunk_min_score: 0.45       # chunk ที่ดีที่สุดต่ำกว่านี้ = ไม่มีข้อมูล
+  use_llm_router: true        # ถ้ากำกวม ให้ LLM ช่วยตัดสินว่าหมายถึงไฟล์ไหน
+  show_reason: true           # แสดงเหตุผลต่อท้าย "input ไม่ชัดเจน"
+
+unclear_message: "input ไม่ชัดเจน"
+
+# ---------- Chat memory ----------
+# ถามต่อเนื่องได้ เช่น "แล้วขั้นตอนที่ 3 ล่ะ": ให้ LLM เขียนคำถามใหม่ให้สมบูรณ์จากบทสนทนาล่าสุด
+# ก่อนเข้า flow ปกติ (เรียก LLM เพิ่ม 1 ครั้ง เฉพาะเมื่อมีประวัติแชต) / ประวัติอยู่ในหน้าเว็บเท่านั้น
+memory:
+  enabled: true
+  max_turns: 3                 # จำนวนรอบถาม-ตอบล่าสุดที่ส่งให้ LLM
+  max_chars_per_message: 500   # ตัดข้อความแต่ละอันให้ไม่เกินนี้
+  show_rewritten: true         # แสดง "ตีความคำถามว่า ..." ในแชต เมื่อคำถามถูกเขียนใหม่
+
+# ---------- UI ----------
+# ---------- Frontend (Gradio หน้าเว็บ) ----------
+frontend:
+  host: "127.0.0.1"
+  port: 7860
+  backend_url: ""          # เว้นว่าง = http://127.0.0.1:<backend.port> / ถ้า backend อยู่เครื่องอื่นให้ใส่ URL
+  request_timeout: 600     # วินาที รอ backend ตอบ (คำถามแรกอาจนาน)
+
+# ---------- Backend (REST API: vllm.LLM + RAG) ----------
+backend:
+  host: "127.0.0.1"        # "0.0.0.0" = ให้เครื่องอื่นเรียก API ได้
+  port: 8000               # API docs: http://<host>:<port>/docs
+
+# ---------- Logging ----------
+# log ออกทั้ง console และไฟล์รายวัน logs/YYYY-MM-DD.log (ลบไฟล์ที่เก่ากว่า retention_days อัตโนมัติ)
+logging:
+  dir: "logs"              # เว้นว่าง = ไม่เขียนไฟล์ log
+  retention_days: 7        # เก็บ log ย้อนหลังกี่วัน (รวมวันนี้)
+  level: "INFO"            # DEBUG | INFO | WARNING | ERROR

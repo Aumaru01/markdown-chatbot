@@ -1,0 +1,6 @@
+gradio>=4.44
+sentence-transformers>=2.7
+numpy>=1.24
+pyyaml>=6.0
+vllm==0.24.0            # Linux + GPU; app.py โหลดโมเดลด้วย vllm.LLM ใน process
+transformers==5.12.1    # vllm 0.24 ใช้กับ transformers 5.20+ ไม่ได้ (gemma4 head_dim error)

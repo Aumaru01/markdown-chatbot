@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.log
+.vscode/
+
+# log รายวัน (logs/YYYY-MM-DD.log)
+logs/
+
+# index สร้างใหม่ได้เสมอ (app.py จะ index ไฟล์ใน data/docs ให้ตอน start)
+data/index/
+
+# เอกสารที่ผู้ใช้อัปโหลด ไม่ commit ยกเว้นคู่มือวิธีใช้ app
+data/docs/*
+!data/docs/app_usage_guide.md

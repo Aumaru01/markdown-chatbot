@@ -45,8 +45,13 @@ retrieval:
   # - llm : ให้ LLM อ่านรายชื่อไฟล์ + ชื่อเรื่อง + หัวข้อ แล้วเลือกเอง (ถ้าเรียก LLM ไม่ได้ จะใช้ embedding แทน)
   # - embedding : ใช้คะแนน similarity (+ ให้ LLM ช่วยเฉพาะตอนกำกวม ถ้า qc.use_llm_router: true)
   file_routing: "llm"
-  llm_router_max_files: 30   # ถ้ามีไฟล์มากกว่านี้ ส่งให้ LLM เฉพาะอันดับต้น ๆ ตาม embedding
-  llm_router_headings: 15    # จำนวนหัวข้อของแต่ละไฟล์ที่ส่งให้ LLM ดู
+  llm_router_max_files: 8    # ส่งให้ LLM เลือกเฉพาะไฟล์อันดับต้น ๆ ตาม embedding (มากไป prompt จะยาวเกิน max_model_len)
+  llm_router_headings: 15    # จำนวนหัวข้อของแต่ละไฟล์ที่ส่งให้ LLM ดู (พร้อมบรรทัดแรกของแต่ละหัวข้อ)
+  llm_router_snippet_chars: 80     # ความยาวบรรทัดแรกของแต่ละหัวข้อที่ส่งให้ LLM
+  llm_router_evidence_chars: 300   # ความยาว "ส่วนที่ใกล้คำถามที่สุด" ของแต่ละไฟล์ที่ส่งให้ LLM
+  # ถ้า LLM เลือกไฟล์ที่คะแนน embedding ต่ำกว่าอันดับ 1 เกินค่านี้ (และคำถามไม่ได้เอ่ยชื่อไฟล์นั้น)
+  # ให้ใช้อันดับ 1 ของ embedding แทน / 0 = เชื่อ LLM เสมอ
+  llm_router_override_margin: 0.1
   # (โหมด embedding) น้ำหนักคะแนนเลือกไฟล์: profile (ชื่อไฟล์+หัวข้อ) vs chunk ที่ดีที่สุดในไฟล์
   file_profile_weight: 0.5
 

@@ -215,7 +215,7 @@ flowchart TD
 
 แท็บ UI:
 - **💬 ถามตอบ**: แชต, ปุ่มส่ง / ล้างแชท, แผง debug (JSON)
-- **📥 เพิ่มข้อมูล**: อัปโหลดไฟล์, ช่อง **ตั้งชื่อไฟล์** (เสนอชื่อไฟล์เดิมให้อัตโนมัติ), คำแนะนำการตั้งชื่อ (`NAMING_TIPS`), ตารางเอกสาร, ลบ, Reindex
+- **📥 เพิ่มข้อมูล**: อัปโหลดไฟล์, ช่อง **ตั้งชื่อไฟล์** (เสนอชื่อไฟล์เดิมให้อัตโนมัติ), คำแนะนำการตั้งชื่อ (`NAMING_TIPS`), คำแนะนำการเขียนเอกสาร (`DOC_TIPS`), ตารางเอกสาร, ลบ, Reindex
 
 ### `cli.py`: Command line
 
@@ -382,7 +382,11 @@ index ทั้งหมดสร้างใหม่ได้จาก `data/d
 | `file_min_score` (โหมด embedding) | ลดลง | เพิ่มขึ้น |
 | `file_ambiguity_margin` (โหมด embedding) | ลดลง | เพิ่มขึ้น |
 
-ในโหมด `llm` ถ้าเลือกไฟล์ผิด ให้ปรับ `ROUTER_SYSTEM` ใน `rag/pipeline.py` หรือเพิ่ม `llm_router_headings` ให้ LLM เห็นหัวข้อมากขึ้น
+ในโหมด `llm` ถ้าเลือกไฟล์ผิด ให้ดู `llm_router` ใน debug:
+- `llm_choice` คือไฟล์ที่ LLM เลือก ส่วน `overridden: true` แปลว่าตัวกันพลาดเปลี่ยนเป็นอันดับ 1 ของ embedding
+- ปรับ `llm_router_override_margin` (ลด = เชื่อ embedding มากขึ้น, 0 = เชื่อ LLM เสมอ)
+- เพิ่ม `llm_router_headings` / `llm_router_snippet_chars` / `llm_router_evidence_chars` ให้ LLM เห็นข้อมูลมากขึ้น หรือปรับ `ROUTER_SYSTEM`
+- เอกสารที่หัวข้อไม่สื่อความหมาย (เช่น `PROFILE`) ควรเขียนบรรทัดแรกใต้หัวข้อให้บอกว่างานนั้นคืออะไร เพราะ LLM เห็นบรรทัดนี้
 
 ถ้าเปลี่ยน embedding model หรือขนาด chunk ให้กด **Reindex ทั้งหมด** (หรือ `python cli.py reindex`)
 

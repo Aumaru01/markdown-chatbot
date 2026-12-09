@@ -39,6 +39,18 @@ NAMING_TIPS = """**แนะนำการตั้งชื่อไฟล์*
 - ไม่ต้องใส่ `.md` ระบบเติมให้ / เว้นวรรคจะถูกแปลงเป็น `_` / อักขระพิเศษจะถูกตัดออก"""
 
 
+DOC_TIPS = """**แนะนำการเขียนเอกสาร .md** (ช่วยให้ระบบเลือกเอกสารและค้นเนื้อหาได้แม่นขึ้น)
+- **1 ไฟล์ = 1 งาน** ใช้ `#` บรรทัดแรกเป็นชื่องาน เช่น `# Deploy Web App ไป Production`
+  ถ้าจำเป็นต้องรวมหลายงานในไฟล์เดียว ให้แต่ละงานเป็นหัวข้อ `#` ของตัวเอง
+- **บรรทัดแรกใต้หัวข้อ บอกว่างานนี้คืออะไร** เช่น `User แจ้ง Map ข้อมูล DXT360 เข้า Adept ระบบ Essential`
+  (LLM เห็นบรรทัดนี้ตอนเลือกเอกสาร ถ้าขึ้นต้นด้วย URL หรือ "1. เข้าเครื่อง..." จะเดายาก)
+- **ตั้งหัวข้อให้สื่อความหมาย** `## Restart service หลัง deploy` ดีกว่า `## ขั้นตอนที่ 2` หรือ `## PROFILE`
+- **ใส่คำที่ผู้ใช้จะใช้ถาม** ชื่อระบบ / ชื่อทีม / ชื่อเรียกอื่น เช่น `Adept`, `Essential`, `MM2`, `tech prod`
+- **ใช้หัวข้อ markdown จริง** (`#`, `##`, `###`) ไม่ใช้แค่ตัวหนาแทนหัวข้อ ระบบแบ่งเนื้อหาตามหัวข้อ
+- **ขั้นตอนเขียนเป็นข้อ ๆ** (1. 2. 3.) และใส่คำสั่งใน code block (```` ``` ````) ระบบจะคงคำสั่งไว้ตามต้นฉบับ
+- ไฟล์ export จาก Google Docs / Word ใช้ได้ (ระบบตัด `***`, `\\#` ออกจากหัวข้อให้) แต่ต้องบันทึกเป็น UTF-8"""
+
+
 def build_ui(cfg: dict) -> gr.Blocks:
     fc = cfg["frontend"]
     client = httpx.Client(base_url=backend_url(cfg), timeout=fc.get("request_timeout", 600))
@@ -159,6 +171,8 @@ def build_ui(cfg: dict) -> gr.Blocks:
                                  placeholder="เช่น deploy_web_app  (เว้นว่าง = ใช้ชื่อไฟล์เดิม)")
             with gr.Accordion("💡 ควรตั้งชื่อไฟล์แบบไหน", open=False):
                 gr.Markdown(NAMING_TIPS)
+            with gr.Accordion("📝 ควรเขียนเอกสารแบบไหน", open=False):
+                gr.Markdown(DOC_TIPS)
             upload_btn = gr.Button("เพิ่มข้อมูล", variant="primary")
             status = gr.Markdown()
             docs = gr.Dataframe(headers=DOC_COLUMNS, interactive=False, label="เอกสารในระบบ")

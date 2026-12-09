@@ -159,7 +159,9 @@ flowchart TD
 
 1. **อ่านโครงสร้างหัวข้อ** (`parse_markdown`)
    - บรรทัดที่ขึ้นต้นด้วย `#`–`######` ถือเป็นหัวข้อ ยกเว้นบรรทัดที่อยู่ใน code block (```` ``` ```` หรือ `~~~`)
-   - `#` ตัวแรกที่เจอคือ **title** ของเอกสาร
+   - ทำความสะอาดข้อความหัวข้อ (`clean_heading`) ตัด `*`, `` ` ``, `\#` ที่มักติดมากับไฟล์ export จาก Google Docs / Word เช่น `***\# PROFILE***` → `PROFILE` และข้ามหัวข้อว่าง
+   - **title** = H1 เมื่อเอกสารมี H1 อันเดียว ถ้ามี H1 หลายอัน (ไฟล์รวมหลายงาน) หรือไม่มี H1 จะใช้ชื่อไฟล์แทน เช่น `TechProd_Task.md` → `TechProd Task`
+   - เก็บ `sections`: หัวข้อ + บรรทัดแรกของเนื้อหา ใช้ส่งให้ LLM ตอนเลือกไฟล์
    - เนื้อหาใต้แต่ละหัวข้อเป็น 1 section และเก็บ **heading path** ไว้ เช่น `Deploy Web App > ขั้นตอน > Build`
 2. **ตัด section ที่ยาวเกิน** (`_split_long`)
    - ถ้า section ยาวไม่เกิน `chunking.max_chars` (1200 ตัวอักษร) ใช้ทั้ง section เป็น 1 chunk
@@ -265,26 +267,42 @@ flowchart TD
 
 #### โหมด `llm` (ค่าเริ่มต้น: `retrieval.file_routing: "llm"`)
 
-1. **ผู้สมัคร** = ไฟล์ `llm_router_max_files` (30) อันดับแรกตาม `file_s` รวมกับไฟล์ที่ถูก mention ในคำถาม
-   ถ้ามีไม่เกิน 30 ไฟล์ ทุกไฟล์จะถูกส่งให้ LLM
-2. สร้าง prompt (`_llm_route`) โดย system prompt คือ `ROUTER_SYSTEM` ส่วนข้อความผู้ใช้เป็นแบบนี้:
+1. **ผู้สมัคร** = ไฟล์ `llm_router_max_files` (8) อันดับแรกตาม `file_s` รวมกับไฟล์ที่ถูก mention ในคำถาม เรียงตามคะแนน embedding
+   (จำกัดจำนวนไว้เพราะแต่ละไฟล์ส่งข้อมูลค่อนข้างยาว ถ้ามากไป prompt จะเกิน `llm.max_model_len`)
+2. สร้าง prompt (`_llm_route`) โดย system prompt คือ `ROUTER_SYSTEM` แต่ละไฟล์ส่งข้อมูล 3 ส่วน:
+   - ชื่อไฟล์ | title
+   - หัวข้อไม่เกิน `llm_router_headings` (15) อัน พร้อมบรรทัดแรกของเนื้อหาใต้หัวข้อ (`llm_router_snippet_chars` = 80 ตัวอักษร) จาก `sections` ที่เก็บไว้ตอน index
+   - **ส่วนที่ใกล้คำถามที่สุด**: chunk ที่ได้คะแนนสูงสุดในไฟล์นั้น (`llm_router_evidence_chars` = 300 ตัวอักษร)
    ```
    เอกสาร:
-   1. app_usage_guide.md | วิธีใช้งาน DevOps RAG Chatbot | หัวข้อ: เริ่มต้นใช้งาน app, วิธีถามคำถาม, ...
-   2. MM2_docs.md | Essential Export Tools | หัวข้อ: Requirements, Setup, ...
+   1. TechProd_Task.md | TechProd Task
+      หัวข้อ: PROFILE (User แจ้ง Map/ผูก ข้อมูล DXT360 Analytics เข้า Adept ระบบ Essential); UPDATE LABEL (...); ...
+      ส่วนที่ใกล้คำถามที่สุด: [PROFILE] User แจ้ง Map/ผูก ข้อมูล DXT360 Analytics เข้า Adept ระบบ Essential 1. Map User ...
 
-   คำถาม: อัปโหลดไฟล์ md ยังไง
+   2. MM2_docs.md | Essential Export Tools
+      ...
+
+   คำถาม: tech prod มีงานเกี่ยวกับเชื่อม adept กับ essential ฉันควรเริ่มจากอะไร
    คำตอบ:
    ```
-   แต่ละไฟล์ส่งหัวข้อไม่เกิน `llm_router_headings` (15) อัน และเรียกด้วย `temperature=0`, `max_tokens=16`
+   หลักฐาน 2 ส่วนหลังสำคัญมาก เพราะหัวข้ออย่าง "PROFILE" ไม่ได้บอกว่างานเกี่ยวกับอะไร ถ้าส่งแค่หัวข้อ LLM จะเลือกจากคำที่ตรงกับ title ของไฟล์อื่นแทน
+   เรียกด้วย `temperature=0`, `max_tokens=16`
 3. แปลผลคำตอบของ LLM:
 
    | LLM ตอบ | ผลลัพธ์ | debug |
    |---|---|---|
-   | เลขที่อยู่ในช่วงของรายการ | ใช้ไฟล์นั้น | `route: "llm"`, `verdict: "ok"` |
+   | เลขที่อยู่ในช่วงของรายการ | ใช้ไฟล์นั้น (ผ่านตัวกันพลาดด้านล่าง) | `route: "llm"`, `verdict: "ok"`, `llm_choice` |
    | มีคำว่า `NONE` | input ไม่ชัดเจน: ไม่พบงานที่เกี่ยวข้อง | `verdict: "none"` |
    | `UNCLEAR` หรือคำตอบอ่านไม่ออก | input ไม่ชัดเจน: คำถามกำกวม พร้อมรายชื่องานที่อาจเกี่ยวข้อง (ไฟล์ที่ถูก mention หรือ 3 อันดับแรกตาม embedding) | `verdict: "unclear"` |
    | เรียก LLM ไม่ได้ (exception) | **fallback** ไปใช้โหมด embedding ด้านล่าง | `verdict: "error"` |
+
+4. **ตัวกันพลาด (override guard)**: ถ้าไฟล์ที่ LLM เลือก
+   - ไม่ใช่อันดับ 1 ตาม embedding
+   - คำถามไม่ได้เอ่ยชื่อไฟล์นั้น
+   - และคะแนนต่ำกว่าอันดับ 1 เกิน `llm_router_override_margin` (0.1)
+
+   ระบบจะใช้อันดับ 1 ของ embedding แทน (`route: "llm_overridden_by_similarity"`, `llm_router.overridden: true`)
+   เพราะ LLM ขนาดเล็กบางครั้งเลือกตามคำที่ตรงกับ title ของไฟล์อื่น ทั้งที่ embedding บอกชัดว่าไฟล์อื่นตรงกว่า ตั้งเป็น 0 ถ้าต้องการเชื่อ LLM เสมอ
 
 #### โหมด `embedding` (หรือ fallback ตอนเรียก LLM ไม่ได้)
 

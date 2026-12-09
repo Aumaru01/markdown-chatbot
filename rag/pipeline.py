@@ -37,7 +37,9 @@ ANSWER_SYSTEM = """คุณคือผู้ช่วยตอบคำถา�
 4. ตอบเป็นภาษาเดียวกับคำถาม กระชับ ตรงประเด็น"""
 
 ROUTER_SYSTEM = """คุณมีหน้าที่ระบุว่าคำถามของผู้ใช้หมายถึงเอกสาร (งาน) ใด จากรายการที่ให้
-แต่ละเอกสารมี: หมายเลข | ชื่อไฟล์ | ชื่อเรื่อง | หัวข้อในเอกสาร
+แต่ละเอกสารมี: หมายเลข | ชื่อไฟล์ | ชื่อเรื่อง, หัวข้อพร้อมบรรทัดแรกของเนื้อหา และส่วนที่ใกล้เคียงคำถามที่สุดในเอกสารนั้น
+รายการเรียงตามความใกล้เคียงจากระบบค้นหา (อันดับ 1 ใกล้ที่สุด) ใช้ประกอบการตัดสินใจ แต่ให้ดูเนื้อหาเป็นหลัก
+- ถ้าคำถามเอ่ยชื่อที่ตรงหรือใกล้กับชื่อไฟล์/ชื่อเรื่อง (เช่น ชื่อทีม ชื่อระบบ) ให้ถือเป็นหลักฐานสำคัญ
 - ถ้าเอกสารใดเอกสารหนึ่งน่าจะมีคำตอบชัดเจน ให้ตอบเฉพาะหมายเลขของเอกสารนั้น เช่น 2
 - ถ้าเข้าได้กับหลายเอกสารพอ ๆ กันจนเลือกไม่ได้ ให้ตอบคำว่า UNCLEAR
 - ถ้าไม่ตรงกับเอกสารใดเลย ให้ตอบคำว่า NONE
@@ -117,7 +119,8 @@ class RAGService:
         ch = self.cfg["chunking"]
         parsed = chunk_markdown(content, ch["max_chars"], ch["overlap"])
         stem = _norm(name)
-        title = parsed["title"] or stem
+        # no single H1 -> readable title from the file name ("TechProd_Task.md" -> "TechProd Task")
+        title = parsed["title"] or re.sub(r"[_\-]+", " ", Path(name).stem).strip()
 
         # file profile = what the "task" is: file name + title + headings + intro
         intro = parsed["chunks"][0]["text"][:400] if parsed["chunks"] else ""
@@ -132,6 +135,8 @@ class RAGService:
             "name": name,
             "title": title,
             "headings": parsed["headings"][:40],
+            "sections": [{"heading": s["heading"], "snippet": s["snippet"][:160]}
+                         for s in parsed["sections"][:40]],
             "n_chunks": len(chunks),
             "updated": datetime.now().strftime("%Y-%m-%d %H:%M"),
         }
@@ -184,17 +189,30 @@ class RAGService:
                     break
         return hits
 
-    def _llm_route(self, question: str, candidates: list[str]) -> tuple[str, str | None]:
+    def _llm_route(self, question: str, candidates: list[str],
+                   evidence: dict[str, dict] | None = None) -> tuple[str, str | None]:
         """Ask the LLM which file the question is about.
+        evidence = {file: {"heading", "text"}} best-matching chunk of each candidate (optional).
         Returns (verdict, file): verdict = "ok" | "unclear" | "none" | "error"."""
+        rc = self.cfg["retrieval"]
         by_name = {f["name"]: f for f in self.store.files}
-        n_heads = self.cfg["retrieval"].get("llm_router_headings", 15)
-        lines = []
+        n_heads = rc.get("llm_router_headings", 15)
+        n_snip = rc.get("llm_router_snippet_chars", 80)
+        n_evid = rc.get("llm_router_evidence_chars", 300)
+        blocks = []
         for i, name in enumerate(candidates, 1):
             f = by_name[name]
-            heads = ", ".join(f["headings"][:n_heads])
-            lines.append(f"{i}. {name} | {f['title']} | หัวข้อ: {heads}")
-        msg = "เอกสาร:\n" + "\n".join(lines) + f"\n\nคำถาม: {question}\nคำตอบ:"
+            secs = f.get("sections") or [{"heading": h, "snippet": ""} for h in f["headings"]]
+            heads = "; ".join(
+                f"{s['heading']} ({s['snippet'][:n_snip]})" if s["snippet"] else s["heading"]
+                for s in secs[:n_heads])
+            block = f"{i}. {name} | {f['title']}\n   หัวข้อ: {heads}"
+            ev = (evidence or {}).get(name)
+            if ev:
+                text = re.sub(r"\s+", " ", ev["text"])[:n_evid]
+                block += f"\n   ส่วนที่ใกล้คำถามที่สุด: [{ev['heading']}] {text}"
+            blocks.append(block)
+        msg = "เอกสาร:\n" + "\n\n".join(blocks) + f"\n\nคำถาม: {question}\nคำตอบ:"
         try:
             out = self.llm.chat(
                 [{"role": "system", "content": ROUTER_SYSTEM}, {"role": "user", "content": msg}],
@@ -316,10 +334,27 @@ class RAGService:
             max_files = rc.get("llm_router_max_files", 30)
             cands = [names[i] for i in order[:max_files]]
             cands += [e for e in explicit if e not in cands]
-            verdict, chosen = self._llm_route(q, cands)
-            debug["llm_router"] = {"candidates": len(cands), "verdict": verdict}
+            # evidence for the LLM: the best-matching chunk of each candidate file
+            evidence = {}
+            for name in cands:
+                fi_ = names.index(name)
+                idx_ = np.where(chunk_fidx == fi_)[0]
+                if len(idx_):
+                    best = idx_[np.argmax(chunk_s[idx_])]
+                    evidence[name] = {"heading": chunks[best]["heading"], "text": chunks[best]["text"]}
+            verdict, chosen = self._llm_route(q, cands, evidence)
+            debug["llm_router"] = {"candidates": len(cands), "verdict": verdict, "llm_choice": chosen}
             if verdict == "ok":
                 debug["route"] = "llm"
+                # guard: small LLMs sometimes override a clear embedding winner on a keyword match.
+                # if the LLM's file scores far below the top file and was not named in the question,
+                # trust the embedding ranking instead.
+                margin = rc.get("llm_router_override_margin", 0.1)
+                top = order[0]
+                if (margin and chosen != names[top] and chosen not in explicit
+                        and file_s[top] - file_s[names.index(chosen)] > margin):
+                    debug["llm_router"]["overridden"] = True
+                    chosen, debug["route"] = names[top], "llm_overridden_by_similarity"
             elif verdict == "none":
                 return self._unclear("ไม่พบงานที่เกี่ยวข้องกับคำถาม", debug)
             elif verdict == "unclear":
@@ -360,7 +395,7 @@ class RAGService:
         top_chunk = float(chunk_s[idx[0]]) if len(idx) else -1.0
         debug["top_chunk_score"] = round(top_chunk, 4)
         # file picked by name / by the LLM is trusted even with a lower chunk score
-        trusted = debug["route"] == "llm" or debug["route"].startswith("explicit")
+        trusted = debug["route"].startswith(("llm", "explicit"))
         min_chunk = qc["chunk_min_score"] * (0.8 if trusted else 1.0)
         if top_chunk < min_chunk:
             return self._unclear(f"ไม่พบข้อมูลที่ตอบคำถามนี้ในงาน '{chosen}'", debug)

@@ -304,7 +304,7 @@ vector store ขนาดเล็กที่เก็บเป็นไฟล�
 
 | method | การทำงาน |
 |---|---|
-| `load()` | สร้าง `vllm.LLM(model, quantization, dtype, gpu_memory_utilization, max_model_len, tensor_parallel_size, trust_remote_code, enforce_eager, **extra)` + `AutoTokenizer` เก็บใน `MODEL_STATE` (โหลดครั้งเดียว ใช้ร่วมกันทุก instance) |
+| `load()` | สร้าง `vllm.LLM(model, quantization, dtype, gpu_memory_utilization, max_model_len, tensor_parallel_size, trust_remote_code, enforce_eager, seed, **extra)` + `AutoTokenizer` เก็บใน `MODEL_STATE` (โหลดครั้งเดียว ใช้ร่วมกันทุก instance) |
 | `chat()` | เรียก `load()` ถ้ายังไม่โหลด แล้วเรียก `MODEL_STATE["llm"].chat(messages, SamplingParams(...))` ภายใต้ lock เพราะ `vllm.LLM` ไม่ thread-safe |
 
 `_prepare_vllm_env()` ทำก่อนโหลด vLLM:
@@ -357,7 +357,7 @@ index ทั้งหมดสร้างใหม่ได้จาก `data/d
 
 | กลุ่ม | ค่าสำคัญ | หมายเหตุ |
 |---|---|---|
-| `llm` | `model_path`, `temperature`, `max_tokens`, `dtype`, `quantization`, `gpu_memory_utilization`, `max_model_len`, `tensor_parallel_size`, `trust_remote_code`, `enforce_eager`, `multiprocessing`, `extra` | ส่วนใหญ่เป็น argument ของ `vllm.LLM` `gpu_memory_utilization` คือสัดส่วนของ GPU memory ทั้งหมด ต้องไม่เกินที่ว่างอยู่ |
+| `llm` | `model_path`, `temperature`, `max_tokens`, `dtype`, `quantization`, `gpu_memory_utilization`, `max_model_len`, `tensor_parallel_size`, `trust_remote_code`, `enforce_eager`, `seed`, `multiprocessing`, `extra` | `seed` ใช้ทั้งกับ engine และ `SamplingParams` ทำให้คำถามเดิมได้คำตอบเดิม (null = สุ่ม) ส่วนใหญ่เป็น argument ของ `vllm.LLM` `gpu_memory_utilization` คือสัดส่วนของ GPU memory ทั้งหมด ต้องไม่เกินที่ว่างอยู่ |
 | `embedding` | `model_path`, `device`, `batch_size`, `query_prefix`, `doc_prefix` | เปลี่ยนโมเดลแล้วต้อง reindex |
 | `storage` | `docs_dir`, `index_dir` | path relative อิงจาก root โปรเจ็กต์ |
 | `chunking` | `max_chars`, `overlap` | เปลี่ยนแล้วต้อง reindex |

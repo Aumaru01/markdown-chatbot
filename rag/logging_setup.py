@@ -53,7 +53,10 @@ class DailyFileHandler(logging.Handler):
             msg = self.format(record)
             with self._lock:
                 today = date.fromtimestamp(record.created)
-                if today != self._day:
+                # reopen if the date changed, or if a library closed us behind our back
+                # (logging.config.dictConfig() / logging.shutdown() closes every handler,
+                # even ones still attached to the root logger)
+                if today != self._day or self._stream is None:
                     self._open(today)
                 self._stream.write(msg + "\n")
                 self._stream.flush()

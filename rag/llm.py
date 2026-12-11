@@ -74,6 +74,8 @@ class LocalLLM:
                 enforce_eager=lc.get("enforce_eager", True),  # ลดการกิน VRAM ล่วงหน้า (ไม่ทำ CUDA graph)
                 **(lc.get("extra") or {}),
             )
+            if lc.get("seed") is not None:
+                kwargs["seed"] = lc["seed"]  # random seed ของ engine (ไม่ใส่ = ค่า default ของ vLLM)
             log.info("loading LLM in-process: %s", {k: v for k, v in kwargs.items() if k != "model"} | {"model": model_path})
             llm = LLM(**kwargs)
             tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=kwargs["trust_remote_code"])
@@ -88,6 +90,8 @@ class LocalLLM:
         params = SamplingParams(
             temperature=self.cfg.get("temperature", 0.1) if temperature is None else temperature,
             max_tokens=max_tokens or self.cfg.get("max_tokens", 1024),
+            # fixed per-request seed: same prompt -> same answer, even when temperature > 0
+            seed=self.cfg.get("seed"),
         )
         with self._gen_lock:
             out = MODEL_STATE["llm"].chat(messages, params, use_tqdm=False)

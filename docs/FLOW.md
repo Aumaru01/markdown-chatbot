@@ -113,7 +113,7 @@ sequenceDiagram
    - `_prepare_vllm_env()`:
      - เพิ่ม `nvidia/cu*/lib` ของ venv เข้า `LD_LIBRARY_PATH` เพื่อให้ process ลูกที่ JIT compile kernel ด้วย NVRTC หา `libnvrtc-builtins.so` เจอ
      - ตั้ง `VLLM_ENABLE_V1_MULTIPROCESSING=0` (`llm.multiprocessing: false`) ให้ engine อยู่ใน process เดียวกัน
-   - สร้าง `vllm.LLM(model, quantization, dtype, gpu_memory_utilization, max_model_len, tensor_parallel_size, trust_remote_code, enforce_eager, **extra)` จาก `llm.*`
+   - สร้าง `vllm.LLM(model, quantization, dtype, gpu_memory_utilization, max_model_len, tensor_parallel_size, trust_remote_code, enforce_eager, seed, **extra)` จาก `llm.*`
      และ `AutoTokenizer` แล้วเก็บใน `MODEL_STATE` (ระดับ module โหลดครั้งเดียว ใช้ร่วมกันทุก instance)
    - **โหลด LLM ก่อน embedder** เพราะ vLLM จอง GPU memory ตามสัดส่วน `gpu_memory_utilization` ของ GPU ทั้งหมด ถ้าโหลด embedder ก่อนอาจทำให้ memory ว่างไม่พอ
 3. **สร้าง RAGService** (`rag/pipeline.py`)
@@ -420,7 +420,7 @@ flowchart TD
 | กลุ่ม | ค่า | ใช้ในขั้น |
 |---|---|---|
 | `llm` | `model_path`, `temperature`, `max_tokens` | 3, 5.0, 5.3, 5.5 |
-| `llm` (argument ของ `vllm.LLM`) | `dtype`, `quantization`, `gpu_memory_utilization`, `max_model_len`, `tensor_parallel_size`, `trust_remote_code`, `enforce_eager`, `multiprocessing`, `extra` | 3 |
+| `llm` (argument ของ `vllm.LLM`) | `dtype`, `quantization`, `gpu_memory_utilization`, `max_model_len`, `tensor_parallel_size`, `trust_remote_code`, `enforce_eager`, `seed`, `multiprocessing`, `extra` | 3 |
 | `embedding` | `model_path`, `device`, `batch_size`, `query_prefix`, `doc_prefix` | 3, 4.2, 5.2 |
 | `storage` | `docs_dir`, `index_dir` | 3, 4, 6, 8 |
 | `chunking` | `max_chars`, `overlap` | 4.1 |

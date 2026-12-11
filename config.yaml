@@ -6,8 +6,9 @@
 llm:
   model_path: "/home/ai-model/LLM/model/gemma-4-E4B-it-qat-mobile-ct"
   temperature: 0.1
-  max_tokens: 1024
+  max_tokens: 4096
   # argument ของ vllm.LLM
+  seed: 5555                    # ตอบเหมือนเดิมทุกครั้งเมื่อถามคำถามเดิม (ใช้กับ vllm.LLM และ SamplingParams) / null = สุ่ม
   dtype: "auto"
   quantization: null            # เช่น "awq", "gptq" / null = อ่านจาก config ของโมเดล
   gpu_memory_utilization: 0.35  # สัดส่วนของ GPU memory ทั้งหมด (ต้องไม่เกินที่ว่างอยู่)
